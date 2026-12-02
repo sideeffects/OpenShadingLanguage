@@ -83,6 +83,19 @@ string (REPLACE " " ";" LLVM_SYSTEM_LIBRARIES "${LLVM_SYSTEM_LIBRARIES}")
 # Seems necessary on our Windows CI?
 string (REPLACE "libxml2s.lib" "" LLVM_SYSTEM_LIBRARIES "${LLVM_SYSTEM_LIBRARIES}")
 
+# SideFX.
+if (WIN32)
+    # Save the original library suffixes.
+    set(_ORIG_CMAKE_FIND_LIBRARY_SUFFIXES ${CMAKE_FIND_LIBRARY_SUFFIXES})
+
+    # Prioritize _d.lib for Debug builds.
+    if (CMAKE_BUILD_TYPE STREQUAL "Debug")
+	set(CMAKE_FIND_LIBRARY_SUFFIXES "_d.lib" ${CMAKE_FIND_LIBRARY_SUFFIXES})
+    endif()
+
+endif ()
+
+
 find_library ( LLVM_LIBRARY
                NAMES LLVM-${LLVM_VERSION} LLVM
                PATHS ${LLVM_LIB_DIR}
@@ -100,8 +113,27 @@ if (NOT LLVM_LIBRARY)
                      OUTPUT_VARIABLE LLVM_LIBRARIES
                      OUTPUT_STRIP_TRAILING_WHITESPACE)
     string (REPLACE " " ";" LLVM_LIBRARIES "${LLVM_LIBRARIES}")
+
+    # SideFX.
+    if (CMAKE_BUILD_TYPE STREQUAL "Debug")
+	# Link to the LLVM debug libraries (i.e. *_d.lib)
+	# when building with the Debug configuration.
+	set(_LLVM_DEBUG_LIBS "")
+	foreach (_lib ${LLVM_LIBRARIES})
+	    # Replace .lib with _d.lib for LLVM libraries.
+	    # Skip system libs like psapi.lib, shell32.lib, etc.
+	    if (_lib MATCHES "LLVM.*\\.lib$" OR _lib MATCHES "LTO.*\\.lib$" 
+		OR _lib MATCHES "Remarks.*\\.lib$")
+		string(REGEX REPLACE "\\.lib$" "_d.lib" _lib "${_lib}")
+	    endif()
+	    list(APPEND _LLVM_DEBUG_LIBS "${_lib}")
+	endforeach()
+	set(LLVM_LIBRARIES ${_LLVM_DEBUG_LIBS})
+    endif()
+
     set (LLVM_LIBRARY "${LLVM_LIBRARIES}")
 endif ()
+
 
 execute_process (COMMAND ${LLVM_CONFIG} --shared-mode
        OUTPUT_VARIABLE LLVM_SHARED_MODE
@@ -151,6 +183,24 @@ if ((LLVM_LIBRARY OR LLVM_LIBRARIES OR LLVM_STATIC) AND LLVM_INCLUDES AND LLVM_D
         string (REPLACE " " ";" LLVM_LIBRARIES "${LLVM_LIBRARIES}")
         set (LLVM_LIBRARY "")
     endif ()
+
+    # SideFX.
+    if (CMAKE_BUILD_TYPE STREQUAL "Debug")
+	# Link to the LLVM debug libraries (i.e. *_d.lib)
+	# when building with the Debug configuration.
+	set(_LLVM_DEBUG_LIBS "")
+	foreach (_lib ${LLVM_LIBRARIES})
+	    # Replace .lib with _d.lib for LLVM libraries.
+	    # Skip system libs like psapi.lib, shell32.lib, etc.
+	    if (_lib MATCHES "LLVM.*\\.lib$" OR _lib MATCHES "LTO.*\\.lib$" 
+		OR _lib MATCHES "Remarks.*\\.lib$")
+		string(REGEX REPLACE "\\.lib$" "_d.lib" _lib "${_lib}")
+	    endif()
+	    list(APPEND _LLVM_DEBUG_LIBS "${_lib}")
+	endforeach()
+	set(LLVM_LIBRARIES ${_LLVM_DEBUG_LIBS})
+    endif()
+
   else ()
     set (LLVM_LIBRARIES "${LLVM_LIBRARY}")
   endif ()
@@ -164,3 +214,11 @@ find_package_handle_standard_args (LLVM
         LLVM_LIBRARIES
     VERSION_VAR LLVM_VERSION
   )
+
+# SideFX.
+if (WIN32)
+    # Restore the original suffixes before leaving FindLLVM.cmake.
+    set(CMAKE_FIND_LIBRARY_SUFFIXES ${_ORIG_CMAKE_FIND_LIBRARY_SUFFIXES})
+    unset(_ORIG_CMAKE_FIND_LIBRARY_SUFFIXES)
+endif ()
+

@@ -304,7 +304,7 @@ ThinMicrofacet<Dist>::attenuation(Imath::V3f wo, Imath::V3f m, Power* refl,
     // Attenuation for one segment or bounce inside the layer
     Power A = Power::UNIT();
 
-    constexpr auto fast_exp = BSDLConfig::Fast::expf;
+    const auto fast_exp = BSDLConfig::Fast::expf;
     if (d > 0) {
         A = Power(
             [&](int i) {
